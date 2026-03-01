@@ -201,95 +201,135 @@ neurotoxic-game/
 └── AGENTS.md                      # Root routing to nested AGENTS.md files
 ```
 
-Navigation Strategy for New Contributors
-Start with the gameplay loop: Read src/scenes/Overworld.jsx (#18-335), src/scenes/PreGig.jsx, src/scenes/Gig.jsx, and src/scenes/PostGig.jsx (#18-427) to understand the player experience.
+## Navigation Strategy for New Contributors
 
-Understand state flow: Read src/context/GameState.jsx (#59-508) to see how useGameState() provides state and dispatch helpers. Then read src/context/gameReducer.js (#288-377) to see how actions mutate state.
+* **Start with the gameplay loop:** Read `src/scenes/Overworld.jsx` (#18-335), `src/scenes/PreGig.jsx`, `src/scenes/Gig.jsx`, and `src/scenes/PostGig.jsx` (#18-427) to understand the player experience.
+* **Understand state flow:** Read `src/context/GameState.jsx` (#59-508) to see how `useGameState()` provides state and dispatch helpers. Then read `src/context/gameReducer.js` (#288-377) to see how actions mutate state.
+* **Inspect a subsystem:** Pick an area of interest from the table above and read its primary files. For audio, start with `src/utils/AudioManager.js` (#9-314). For rhythm, start with `src/hooks/useRhythmGameLogic.js` (#13-84).
+* **Consult AGENTS.md:** Before modifying code, read the relevant `AGENTS.md` file in that directory. For example, if editing `src/utils/economyEngine.js`, read `src/utils/AGENTS.md` for constraints around pure functions, testing expectations, and integration contracts.
+* **Review tests:** Most utility modules have corresponding test files in `tests/`. Reading tests clarifies expected behavior and edge cases.
 
-Inspect a subsystem: Pick an area of interest from the table above and read its primary files. For audio, start with src/utils/AudioManager.js (#9-314). For rhythm, start with src/hooks/useRhythmGameLogic.js (#13-84).
+**Sources:** `AGENTS.md` (#1-231), `README.md` (#1-68), `package.json` (#1-62)
 
-Consult AGENTS.md: Before modifying code, read the relevant AGENTS.md file in that directory. For example, if editing src/utils/economyEngine.js, read src/utils/AGENTS.md for constraints around pure functions, testing expectations, and integration contracts.
+---
 
-Review tests: Most utility modules have corresponding test files in tests/. Reading tests clarifies expected behavior and edge cases.
+## State Management and Action Flow
 
-Sources: AGENTS.md (#1-231), README.md (#1-68), package.json (#1-62)
 
-State Management and Action Flow
-All game state is managed by a single React Context provider at src/context/GameState.jsx (#59-508). Components consume state via the useGameState() hook at src/context/GameState.jsx (#518-533) and dispatch typed actions through action creators at src/context/actionCreators.js.
 
-State Shape Overview
-The state object returned by useGameState() contains these slices:
+All game state is managed by a single React Context provider at `src/context/GameState.jsx` (#59-508). Components consume state via the `useGameState()` hook at `src/context/GameState.jsx` (#518-533) and dispatch typed actions through action creators at `src/context/actionCreators.js`.
 
-Slice	Type	Key Fields	Purpose
-player	Object	money, day, fame, location, currentNodeId, van.fuel, van.condition	Player resources, position, reputation
-band	Object	members[], harmony, inventory, performance	Band composition, cohesion, gear
-social	Object	instagram, tiktok, youtube, viral, recentPosts[]	Social media metrics
-settings	Object	crtEnabled, logLevel	User preferences (persisted globally)
-gameMap	Object	nodes{}, connections[]	Procedurally generated venue graph
-currentGig	Object	name, capacity, price, pay, diff	Active gig context
-setlist	Array	Song IDs or objects	Playlist for current gig
-lastGigStats	Object	score, combo, misses, peakHype	Performance metrics from completed gig
-activeEvent	Object	Event object or null	Current blocking event (modal)
-toasts	Array	Toast notification objects	Temporary UI messages
-gigModifiers	Object	catering, promo, soundcheck, etc.	Pre-gig buffs/purchases
-State Invariants (enforced by reducer):
+### State Shape Overview
 
-player.money >= 0 (clamped at src/context/gameReducer.js #70-73)
+The state object returned by `useGameState()` contains these slices:
 
-band.harmony range 1-100 (clamped at src/context/gameReducer.js #90-92)
+| Slice | Type | Key Fields | Purpose |
+| :--- | :--- | :--- | :--- |
+| **player** | Object | `money`, `day`, `fame`, `location`, `currentNodeId`, `van.fuel`, `van.condition` | Player resources, position, reputation |
+| **band** | Object | `members[]`, `harmony`, `inventory`, `performance` | Band composition, cohesion, gear |
+| **social** | Object | `instagram`, `tiktok`, `youtube`, `viral`, `recentPosts[]` | Social media metrics |
+| **settings** | Object | `crtEnabled`, `logLevel` | User preferences (persisted globally) |
+| **gameMap** | Object | `nodes{}`, `connections[]` | Procedurally generated venue graph |
+| **currentGig** | Object | `name`, `capacity`, `price`, `pay`, `diff` | Active gig context |
+| **setlist** | Array | Song IDs or objects | Playlist for current gig |
+| **lastGigStats**| Object | `score`, `combo`, `misses`, `peakHype` | Performance metrics from completed gig |
+| **activeEvent** | Object | Event object or null | Current blocking event (modal) |
+| **toasts** | Array | Toast notification objects | Temporary UI messages |
+| **gigModifiers**| Object | `catering`, `promo`, `soundcheck`, etc. | Pre-gig buffs/purchases |
 
-Scene must be valid string (enforced at src/context/gameReducer.js #222-232)
+**State Invariants (enforced by reducer):**
+* `player.money >= 0` (clamped at `src/context/gameReducer.js` #70-73)
+* `band.harmony` range 1-100 (clamped at `src/context/gameReducer.js` #90-92)
+* Scene must be valid string (enforced at `src/context/gameReducer.js` #222-232)
 
-Action Dispatch Pattern
-Example: Applying gig earnings in src/scenes/PostGig.jsx (#120-123).
+### Action Dispatch Pattern
 
-Scene calls updatePlayer({ money: newMoney, fame: player.fame + fameGain }).
+**Example:** Applying gig earnings in `src/scenes/PostGig.jsx` (#120-123).
 
-This dispatches createUpdatePlayerAction() from src/context/actionCreators.js.
+1.  Scene calls `updatePlayer({ money: newMoney, fame: player.fame + fameGain })`.
+2.  This dispatches `createUpdatePlayerAction()` from `src/context/actionCreators.js`.
+3.  Reducer handles `ActionTypes.UPDATE_PLAYER` at `src/context/gameReducer.js` (#66-76).
+4.  Money is clamped via `Math.max(0, mergedPlayer.money)` at line 72.
+5.  New state returned, components re-render.
 
-Reducer handles ActionTypes.UPDATE_PLAYER at src/context/gameReducer.js (#66-76).
+**Sources:** `src/context/GameState.jsx` (#59-533), `src/context/gameReducer.js` (#66-76), `src/context/actionCreators.js`, `src/scenes/PostGig.jsx` (#120-123)
 
-Money is clamped via Math.max(0, mergedPlayer.money) at line 72.
+---
 
-New state returned, components re-render.
+## Audio System Architecture
 
-Sources: src/context/GameState.jsx (#59-533), src/context/gameReducer.js (#66-76), src/context/actionCreators.js, src/scenes/PostGig.jsx (#120-123)
 
-Audio System Architecture
+
 The audio subsystem spans ~2,600 lines across 7 files and provides:
 
-Ambient music (MIDI synthesis or OGG buffers)
+* Ambient music (MIDI synthesis or OGG buffers)
+* Gig playback (4-tier fallback: OGG excerpt → MIDI → procedural → silent)
+* Sound effects (hit, miss, travel, cash, menu)
+* Volume control (music and SFX sliders)
 
-Gig playback (4-tier fallback: OGG excerpt → MIDI → procedural → silent)
+### Audio Module Hierarchy
 
-Sound effects (hit, miss, travel, cash, menu)
+**Key Entry Points:**
+* **Audio Bootstrap:** `src/scenes/MainMenu.jsx` (#82) calls `audioManager.ensureAudioContext()` after user gesture (browser autoplay policy requirement).
+* **Ambient Music:** `src/scenes/Overworld.jsx` (#82) calls `audioManager.resumeMusic()` which starts ambient playback via `src/utils/AudioManager.js` (#153-176).
+* **Gig Playback:** `src/hooks/rhythmGame/useRhythmGameAudio.js` orchestrates gig audio via `startGigPlayback()` from `src/utils/audio/playback.js`.
+* **Sound Effects:** Components call `audioManager.playSFX('hit')` which routes to `src/utils/audio/playback.js` SFX pool.
 
-Volume control (music and SFX sliders)
+**Fallback Chain** (implemented in `src/utils/audio/playback.js` #1-582):
+1.  Try loading OGG buffer from `src/assets/` (fastest, best quality)
+2.  Fall back to MIDI file playback via Tone.js (good quality, no files needed if embedded)
+3.  Fall back to procedural synthesis via `src/utils/audio/procedural.js` (#1-813)
+4.  Silent mode if all fail (visual-only rhythm game)
 
-Audio Module Hierarchy
-Key Entry Points:
+**Sources:** `src/utils/AudioManager.js` (#9-314), `src/utils/audioEngine.js` (#1-47), `src/utils/audio/setup.js` (#1-548), `src/utils/audio/playback.js` (#1-582), `src/utils/audio/procedural.js` (#1-813)
 
-Audio Bootstrap: src/scenes/MainMenu.jsx (#82) calls audioManager.ensureAudioContext() after user gesture (browser autoplay policy requirement).
+---
 
-Ambient Music: src/scenes/Overworld.jsx (#82) calls audioManager.resumeMusic() which starts ambient playback via src/utils/AudioManager.js (#153-176).
+## Rhythm Game Implementation
 
-Gig Playback: src/hooks/rhythmGame/useRhythmGameAudio.js orchestrates gig audio via startGigPlayback() from src/utils/audio/playback.js.
 
-Sound Effects: Components call audioManager.playSFX('hit') which routes to src/utils/audio/playback.js SFX pool.
 
-Fallback Chain (implemented in src/utils/audio/playback.js #1-582):
+The rhythm game is a 3-lane note highway rendered at 60fps via Pixi.js. The implementation is decomposed into 5 specialized sub-hooks orchestrated by a single 84-line coordinator at `src/hooks/useRhythmGameLogic.js` (#13-84).
 
-Try loading OGG buffer from src/assets/ (fastest, best quality)
+### Rhythm Game Hook Composition
 
-Fall back to MIDI file playback via Tone.js (good quality, no files needed if embedded)
+**Data Flow:**
+* **Initialization:** `useRhythmGameLogic()` at `src/hooks/useRhythmGameLogic.js` (#13-84) receives context from `useGameState()` (setlist, band, gigModifiers).
+* **Note Generation:** `src/utils/rhythmUtils.js` (#179-257) `parseSongNotes()` reads from `src/assets/rhythm_songs.json` and produces note objects with `{ time, laneIndex, hit, visible }`.
+* **Game Loop:** `useRhythmGameLoop()` at `src/hooks/rhythmGame/useRhythmGameLoop.js` provides `update(deltaTime)` function called each frame by Pixi ticker. Loop advances note positions and triggers spawn/despawn.
+* **Input Handling:** `useRhythmGameInput()` at `src/hooks/rhythmGame/useRhythmGameInput.js` normalizes keyboard and touch events into `registerInput(laneIndex)` calls.
+* **Hit Detection:** `useRhythmGameScoring()` at `src/hooks/rhythmGame/useRhythmGameScoring.js` calls `checkHit()` from `src/utils/rhythmUtils.js` (#287-311) using binary search for $O(\log n + k)$ complexity.
+* **Rendering:** `src/components/PixiStageController.js` (#1-229) manages Pixi Application lifecycle. Stage managers in `src/components/stage/` handle sprite creation/recycling, visual feedback, and effects.
+* **Timing Source:** Audio is authoritative. `AudioContext.currentTime` (via `src/utils/audio/setup.js`) drives synchronization. Visual note positions calculated from `currentTime + leadInTime - noteTime`.
 
-Fall back to procedural synthesis via src/utils/audio/procedural.js (#1-813)
+**Sources:** `src/hooks/useRhythmGameLogic.js` (#13-84), `src/hooks/rhythmGame/useRhythmGameLoop.js`, `src/hooks/rhythmGame/useRhythmGameScoring.js`, `src/utils/rhythmUtils.js` (#287-311), `src/components/PixiStageController.js` (#1-229)
 
-Silent mode if all fail (visual-only rhythm game)
+---
 
-Sources: src/utils/AudioManager.js (#9-314), src/utils/audioEngine.js (#1-47), src/utils/audio/setup.js (#1-548), src/utils/audio/playback.js (#1-582), src/utils/audio/procedural.js (#1-813)
+## Testing and Quality Assurance
 
-Rhythm Game ImplementationThe rhythm game is a 3-lane note highway rendered at 60fps via Pixi.js. The implementation is decomposed into 5 specialized sub-hooks orchestrated by a single 84-line coordinator at src/hooks/useRhythmGameLogic.js (#13-84).Rhythm Game Hook CompositionData Flow:Initialization: useRhythmGameLogic() at src/hooks/useRhythmGameLogic.js (#13-84) receives context from useGameState() (setlist, band, gigModifiers).Note Generation: src/utils/rhythmUtils.js (#179-257) parseSongNotes() reads from src/assets/rhythm_songs.json and produces note objects with { time, laneIndex, hit, visible }.Game Loop: useRhythmGameLoop() at src/hooks/rhythmGame/useRhythmGameLoop.js provides update(deltaTime) function called each frame by Pixi ticker. Loop advances note positions and triggers spawn/despawn.Input Handling: useRhythmGameInput() at src/hooks/rhythmGame/useRhythmGameInput.js normalizes keyboard and touch events into registerInput(laneIndex) calls.Hit Detection: useRhythmGameScoring() at src/hooks/rhythmGame/useRhythmGameScoring.js calls checkHit() from src/utils/rhythmUtils.js (#287-311) using binary search for O(log n + k) complexity.Rendering: src/components/PixiStageController.js (#1-229) manages Pixi Application lifecycle. Stage managers in src/components/stage/ handle sprite creation/recycling, visual feedback, and effects.Timing Source: Audio is authoritative. AudioContext.currentTime (via src/utils/audio/setup.js) drives synchronization. Visual note positions calculated from currentTime + leadInTime - noteTime.Sources: src/hooks/useRhythmGameLogic.js (#13-84), src/hooks/rhythmGame/useRhythmGameLoop.js, src/hooks/rhythmGame/useRhythmGameScoring.js, src/utils/rhythmUtils.js (#287-311), src/components/PixiStageController.js (#1-229)Testing and Quality AssuranceThe project uses Node.js built-in node:test module (no Jest) with tsx for ESM transpilation. Run tests via npm run test (see package.json #12).Test Organization:Unit tests: tests/ directory mirrors src/ structureIntegration test: tests/goldenPath.test.js covers full gameplay loopE2E tests: e2e/ directory uses Playwright (run via npm run test:e2e)Critical Test FilesTest FileLinesCoveragePurposetests/economyEngine.test.js (#1-459)459calculateGigFinancials(), calculateTravelExpenses(), shouldTriggerBankruptcy()Verify financial calculations, fame scaling, modifier effectstests/eventEngine.test.js~300checkEvent(), resolveChoice(), skill checksEvent selection algorithm, outcome resolutiontests/rhythmUtils.test.js (#1-312)312checkHit(), calculateTimeFromTicks(), tempo mapHit detection binary search, MIDI timingtests/socialEngine.test.js (#1-312)312calculateViralityScore(), resolvePost()Viral mechanics, platform multiplierstests/gameReducer.test.js (#1-377)377All ActionTypes handlersState mutations, clamping, invariantstests/goldenPath.test.js~200Full scene flowIntegration test: MENU → OVERWORLD → PREGIG → GIG → POSTGIGTesting Pure Functions: Most src/utils/ modules export deterministic pure functions. Tests use simple assert patterns without mocks:JavaScript// Example from economyEngine.test.js:45-69
+The project uses Node.js built-in `node:test` module (no Jest) with `tsx` for ESM transpilation. Run tests via `npm run test` (see `package.json` #12).
+
+**Test Organization:**
+* **Unit tests:** `tests/` directory mirrors `src/` structure
+* **Integration test:** `tests/goldenPath.test.js` covers full gameplay loop
+* **E2E tests:** `e2e/` directory uses Playwright (run via `npm run test:e2e`)
+
+### Critical Test Files
+
+| Test File | Lines | Coverage | Purpose |
+| :--- | :--- | :--- | :--- |
+| `tests/economyEngine.test.js` (#1-459) | 459 | `calculateGigFinancials()`, `calculateTravelExpenses()`, `shouldTriggerBankruptcy()` | Verify financial calculations, fame scaling, modifier effects |
+| `tests/eventEngine.test.js` | ~300 | `checkEvent()`, `resolveChoice()`, skill checks | Event selection algorithm, outcome resolution |
+| `tests/rhythmUtils.test.js` (#1-312) | 312 | `checkHit()`, `calculateTimeFromTicks()`, tempo map | Hit detection binary search, MIDI timing |
+| `tests/socialEngine.test.js` (#1-312) | 312 | `calculateViralityScore()`, `resolvePost()` | Viral mechanics, platform multipliers |
+| `tests/gameReducer.test.js` (#1-377) | 377 | All `ActionTypes` handlers | State mutations, clamping, invariants |
+| `tests/goldenPath.test.js` | ~200 | Full scene flow | Integration test: MENU → OVERWORLD → PREGIG → GIG → POSTGIG |
+
+**Testing Pure Functions:** Most `src/utils/` modules export deterministic pure functions. Tests use simple assert patterns without mocks:
+
+```javascript
+// Example from economyEngine.test.js:45-69
 test('calculateGigFinancials handles base case with ticket sales and guarantee', () => {
   const gigData = buildGigData()
   const result = calculateGigFinancials(
@@ -301,12 +341,58 @@ test('calculateGigFinancials handles base case with ticket sales and guarantee',
   assert.ok(result.expenses.total > 0, 'Should have expenses')
   assert.equal(result.net, result.income.total - result.expenses.total)
 })
-CI/CD: GitHub Actions workflows at .github/workflows/ run on push/PR:deploy.yml: Builds and deploys to GitHub Pagessuper-linter.yml: Runs ESLint with inline PR annotationslint-fix-preview.yml: Auto-fixes formatting and posts previewSources: package.json (#12), tests/economyEngine.test.js (#45-69), tests/rhythmUtils.test.js (#1-312), tests/gameReducer.test.js (#1-377)Getting Started ChecklistPrerequisites:Node.js ≥ 22.3.0 (run nvm use to align with .nvmrc)npm (included with Node.js)Setup Steps:Clone repository: git clone https://github.com/DaFum/neurotoxic-gameInstall dependencies: npm installStart dev server: npm run dev (opens at http://localhost:5173)Run tests: npm run testBuild production: npm run build (output to dist/)First Contribution Workflow:Read root AGENTS.md (#1-231) for project overviewPick a subsystem from the Core Subsystems Quick ReferenceRead relevant src/*/AGENTS.md file for domain constraintsRead corresponding test file in tests/ to understand expected behaviorMake changes, run npm run lint + npm run test + npm run buildCommit using Conventional Commits format (feat:, fix:, docs:, test:, refactor:)Key Commands:Bashnpm run dev        # Vite dev server (HMR enabled)
-npm run build      # Production build to dist/
-npm run preview    # Preview production build locally
-npm run test       # Node test runner with tsx
-npm run test:e2e   # Playwright end-to-end tests
-npm run lint       # ESLint (see eslint.config.js)
-npm run lint:fix   # Auto-fix lint issues
-npm run format     # Prettier --write .
-Sources: README.md (#30-51), package.json (#6-14), AGENTS.md (#39-47), .nvmrcFurther Readingdocs/ARCHITECTURE.md: Detailed system diagrams, module relationships, dependency analysisdocs/STATE_TRANSITIONS.md: State machine rules, scene transition contractsdocs/CODING_STANDARDS.md: JavaScript/React conventions, naming patternsdocs/TAILWIND_V4_PATTERNS.md: Tailwind v4 syntax migration guide (CSS variable patterns).github/copilot-instructions.md (#1-298): AI assistant guidance with code style rulesCLAUDE.md (#1-300): Claude-specific instructions and quick referenceNested AGENTS.md files: Domain-specific rules in each src/*/AGENTS.mdFor questions or contributions, refer to the appropriate AGENTS.md file for the module you're working on. The root AGENTS.md (#1-231) acts as a router to specialized guidance.
+```
+
+**CI/CD:** GitHub Actions workflows at `.github/workflows/` run on push/PR:
+
+* `deploy.yml`: Builds and deploys to GitHub Pages
+* `super-linter.yml`: Runs ESLint with inline PR annotations
+* `lint-fix-preview.yml`: Auto-fixes formatting and posts preview
+
+**Sources:** `package.json` (#12), `tests/economyEngine.test.js` (#45-69), `tests/rhythmUtils.test.js` (#1-312), `tests/gameReducer.test.js` (#1-377)
+
+## Getting Started Checklist
+
+**Prerequisites:**
+* Node.js ≥ 22.3.0 (run `nvm use` to align with `.nvmrc`)
+* npm (included with Node.js)
+
+**Setup Steps:**
+1. Clone repository: `git clone https://github.com/DaFum/neurotoxic-game`
+2. Install dependencies: `npm install`
+3. Start dev server: `npm run dev` (opens at `http://localhost:5173`)
+4. Run tests: `npm run test`
+5. Build production: `npm run build` (output to `dist/`)
+
+**First Contribution Workflow:**
+1. Read root `AGENTS.md` (#1-231) for project overview.
+2. Pick a subsystem from the Core Subsystems Quick Reference.
+3. Read relevant `src/*/AGENTS.md` file for domain constraints.
+4. Read corresponding test file in `tests/` to understand expected behavior.
+5. Make changes, run `npm run lint` + `npm run test` + `npm run build`.
+6. Commit using Conventional Commits format (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`).
+
+**Key Commands:**
+
+    npm run dev        # Vite dev server (HMR enabled)
+    npm run build      # Production build to dist/
+    npm run preview    # Preview production build locally
+    npm run test       # Node test runner with tsx
+    npm run test:e2e   # Playwright end-to-end tests
+    npm run lint       # ESLint (see eslint.config.js)
+    npm run lint:fix   # Auto-fix lint issues
+    npm run format     # Prettier --write .
+
+**Sources:** `README.md` (#30-51), `package.json` (#6-14), `AGENTS.md` (#39-47), `.nvmrc`
+
+## Further Reading
+
+* `docs/ARCHITECTURE.md`: Detailed system diagrams, module relationships, dependency analysis
+* `docs/STATE_TRANSITIONS.md`: State machine rules, scene transition contracts
+* `docs/CODING_STANDARDS.md`: JavaScript/React conventions, naming patterns
+* `docs/TAILWIND_V4_PATTERNS.md`: Tailwind v4 syntax migration guide (CSS variable patterns)
+* `.github/copilot-instructions.md` (#1-298): AI assistant guidance with code style rules
+* `CLAUDE.md` (#1-300): Claude-specific instructions and quick reference
+* **Nested AGENTS.md files:** Domain-specific rules in each `src/*/AGENTS.md`
+
+For questions or contributions, refer to the appropriate `AGENTS.md` file for the module you're working on. The root `AGENTS.md` (#1-231) acts as a router to specialized guidance.
