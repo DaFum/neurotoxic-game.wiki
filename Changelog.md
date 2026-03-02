@@ -153,7 +153,3 @@
 - Domain `AGENTS.md` files written for `context/`, `hooks/`, `scenes/`, `utils/`, `ui/`, `components/`, `data/`.
 - I18n requirement (`t('key')` mandatory, both EN+DE) codified in agent guidelines.
 - Installed `agents-md-writer` skill (`SKILL.md` naming convention corrected from `Skill.md`).
-
----
-
-**989/989 tests passing. No regressions.**
