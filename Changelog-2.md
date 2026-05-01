@@ -274,10 +274,3 @@ Das ändert weniger die Spielregeln, aber deutlich:
 * wie schnell ihr an Features kommt,
 * wie klar Risiken und Ressourcen sichtbar sind,
 * wie gut sich das Management im Overworld spielt.
-
-Wenn du willst, kann ich dir als Nächstes daraus eine **komplette deutschsprachige Patchnote im Stil eines Release-Posts** machen, also mit:
-
-1. **Neue Features**
-2. **Balance-Änderungen**
-3. **Fixes**
-4. **UI/Accessibility**
